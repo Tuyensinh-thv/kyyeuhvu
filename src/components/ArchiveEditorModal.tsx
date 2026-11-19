@@ -109,12 +109,12 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
   ];
 
   const SERVER_COVERS = [
-    { label: 'Bìa Cẩm nang (Mới)', path: '/assets/images/Camnang.jpg' },
-    { label: 'Bìa 20 năm (Mới)', path: '/assets/images/Kyyeu20nam.jpg' },
-    { label: 'Bìa 60 năm (Mới)', path: '/assets/images/Kyyeu60nam.jpg' },
-    { label: 'Bìa Tạp chí', path: '/assets/images/tapchi.jpg' },
-    { label: 'Bìa 20 năm (Gốc)', path: '/assets/aistudio/image_b0f305f9.png' },
-    { label: 'Bìa 60 năm (Gốc)', path: '/assets/aistudio/image_d9f677da.png' },
+    { label: 'Bìa 20 năm', path: '/assets/images/Kyyeu20nam.jpg' },
+    { label: 'Bìa 60 năm', path: '/assets/images/Kyyeu60nam.jpg' },
+    { label: 'Bìa Cẩm nang', path: '/assets/images/Camnang.jpg' },
+    { label: 'Bìa Tạp chí KH&CN', path: '/assets/images/tapchi.jpg' },
+    { label: 'Bìa Huân chương', path: '/assets/images/Huanchuong.jpg' },
+    { label: 'Bìa Quy mô', path: '/assets/images/Quymo.jpg' },
   ];
 
   useEffect(() => {
