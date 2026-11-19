@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-variant-numeric: lining-nums;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Custom subtle scrollbars */
+.archive-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.archive-scroll::-webkit-scrollbar-track {
+  background: rgba(110, 20, 22, 0.05);
+}
+.archive-scroll::-webkit-scrollbar-thumb {
+  background: rgba(110, 20, 22, 0.25);
+  border-radius: 3px;
+}
+.archive-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(234, 88, 12, 0.55);
+}
+
+/* PageFlip center spine shadow enhancement */
+.stf__parent {
+  user-select: none;
+  -webkit-user-select: none;
+}

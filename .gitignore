@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.aistudio/
+
+# Large publication files (>100MB, keep local in public/pdf/ or CDN)
+*.pdf
+public/pdf/*.pdf
+src/pdf/*.pdf
+!public/pdf/README.md

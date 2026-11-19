@@ -1,0 +1,6 @@
+{
+  "name": "Kỷ Yếu Đại Học Hùng Vương",
+  "description": "Thư viện kỷ yếu số 3D Trường Đại học Hùng Vương với kệ sách xoay tự động và trình đọc PDF lật trang mô phỏng sách thật kèm âm thanh sống động.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
