@@ -62,26 +62,26 @@ export default function App() {
       ...bookOverrides,
       [bookId]: override,
     };
-    setBookOverrides(nextOverrides);
-    invalidateCompiledPdfCache(bookId);
     await saveArchiveState({
       universityLogo,
       bookOverrides: nextOverrides,
       customBooks,
     });
-    showToast('Cập nhật thành công!', `Đã lưu thay đổi cho cuốn "${override.title || 'kỷ yếu'}" lên kệ sách 3D.`);
+    setBookOverrides(nextOverrides);
+    invalidateCompiledPdfCache(bookId);
+    showToast('Cập nhật thành công!', `Đã lưu thay đổi cho cuốn "${override.title || 'kỷ yếu'}" lên máy chủ.`);
   };
 
   const handleResetBookOverride = async (bookId: string) => {
     const nextOverrides = { ...bookOverrides };
     delete nextOverrides[bookId];
-    setBookOverrides(nextOverrides);
-    invalidateCompiledPdfCache(bookId);
     await saveArchiveState({
       universityLogo,
       bookOverrides: nextOverrides,
       customBooks,
     });
+    setBookOverrides(nextOverrides);
+    invalidateCompiledPdfCache(bookId);
     showToast('Khôi phục thành công!', 'Cuốn kỷ yếu đã được khôi phục về dữ liệu gốc.');
   };
 
@@ -95,13 +95,13 @@ export default function App() {
       createdAt: Date.now(),
     };
     const nextCustomBooks = [...customBooks, newBook];
-    setCustomBooks(nextCustomBooks);
     await saveArchiveState({
       universityLogo,
       bookOverrides,
       customBooks: nextCustomBooks,
     });
-    showToast('Thêm kỷ yếu thành công!', `Cuốn "${entry.title}" đã được thêm lên kệ sách 3D.`);
+    setCustomBooks(nextCustomBooks);
+    showToast('Thêm kỷ yếu thành công!', `Cuốn "${entry.title}" đã được lưu và thêm lên kệ sách 3D.`);
     return newId;
   };
 
@@ -109,17 +109,17 @@ export default function App() {
     const nextCustomBooks = customBooks.filter((b) => b.id !== bookId);
     const nextOverrides = { ...bookOverrides };
     delete nextOverrides[bookId];
+    await saveArchiveState({
+      universityLogo,
+      bookOverrides: nextOverrides,
+      customBooks: nextCustomBooks,
+    });
     setCustomBooks(nextCustomBooks);
     setBookOverrides(nextOverrides);
     if (selectedBookId === bookId) {
       setSelectedBookId(null);
     }
     invalidateCompiledPdfCache(bookId);
-    await saveArchiveState({
-      universityLogo,
-      bookOverrides: nextOverrides,
-      customBooks: nextCustomBooks,
-    });
     showToast('Đã xóa cuốn kỷ yếu', 'Cuốn kỷ yếu đã được gỡ khỏi kệ sách.');
   };
 

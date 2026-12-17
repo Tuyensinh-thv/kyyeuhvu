@@ -15,7 +15,14 @@ import {
   FileText,
 } from 'lucide-react';
 import { YearbookItem } from '../data/yearbooks';
-import { BookOverride, CustomBookEntry } from '../utils/archiveStore';
+import {
+  BookOverride,
+  CustomBookEntry,
+  clearStoredAdminToken,
+  getStoredAdminToken,
+  uploadAssetToServer,
+  verifyAdminCredentials,
+} from '../utils/archiveStore';
 
 interface ArchiveEditorModalProps {
   books: YearbookItem[];
@@ -30,19 +37,6 @@ interface ArchiveEditorModalProps {
   onClose: () => void;
 }
 
-const ADMIN_USER = 'admin';
-const ADMIN_PASS = 'Hvu2026@!';
-const AUTH_SESSION_KEY = 'hvu_archive_admin_auth';
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
   books,
   initialBookId,
@@ -53,13 +47,10 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
   onDeleteCustomBook,
   onClose,
 }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem(AUTH_SESSION_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
+    Boolean(getStoredAdminToken())
+  );
+  const [loginBusy, setLoginBusy] = useState(false);
 
   // Login form state
   const [username, setUsername] = useState('');
@@ -101,6 +92,8 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedPdfName, setUploadedPdfName] = useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [pdfUploadProgress, setPdfUploadProgress] = useState<number | null>(null);
 
   const SERVER_PDFS = [
     { label: 'Cẩm nang HVU (54 MB)', path: '/pdf/Camnang.pdf', size: '54 MB' },
@@ -140,18 +133,19 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (username.trim() === ADMIN_USER && password === ADMIN_PASS) {
+    setLoginError(null);
+    setLoginBusy(true);
+    try {
+      await verifyAdminCredentials(username.trim(), password);
       setIsAuthenticated(true);
-      setLoginError(null);
-      try {
-        sessionStorage.setItem(AUTH_SESSION_KEY, '1');
-      } catch {
-        // Ignore storage error
-      }
-    } else {
-      setLoginError('Tên đăng nhập hoặc mật khẩu không chính xác.');
+    } catch (err) {
+      setLoginError(
+        err instanceof Error ? err.message : 'Tên đăng nhập hoặc mật khẩu không chính xác.'
+      );
+    } finally {
+      setLoginBusy(false);
     }
   };
 
@@ -160,11 +154,7 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
     setUsername('');
     setPassword('');
     setLoginError(null);
-    try {
-      sessionStorage.removeItem(AUTH_SESSION_KEY);
-    } catch {
-      // Ignore storage error
-    }
+    clearStoredAdminToken();
   };
 
   const startAddNewMode = () => {
@@ -194,18 +184,30 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const dataUrl = await readFileAsDataUrl(file);
-    setCoverImage(dataUrl);
-    setCoverChanged(true);
     setErrorMsg(null);
-    setStatusMsg(
-      isAddingNew
-        ? 'Đã chọn ảnh bìa. Nhấn "Thêm lên kệ sách" để hoàn tất.'
-        : 'Đã chọn ảnh bìa mới. Nhấn "Lưu thay đổi" để cập nhật lên kệ 3D.'
-    );
+    setStatusMsg('Đang tải ảnh bìa lên máy chủ...');
+    setCoverUploading(true);
+    try {
+      const uploadedUrl = await uploadAssetToServer(file, 'cover');
+      setCoverImage(uploadedUrl);
+      setCoverChanged(true);
+      setStatusMsg(
+        isAddingNew
+          ? 'Đã tải ảnh bìa lên máy chủ. Nhấn "Thêm lên kệ sách" để hoàn tất.'
+          : 'Đã tải ảnh bìa lên máy chủ. Nhấn "Lưu thay đổi" để cập nhật cho mọi người.'
+      );
+    } catch (err) {
+      setStatusMsg(null);
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể tải ảnh bìa lên máy chủ.'
+      );
+      if (!getStoredAdminToken()) setIsAuthenticated(false);
+    } finally {
+      setCoverUploading(false);
+    }
   };
 
-  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -213,13 +215,27 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
       setErrorMsg('Vui lòng chọn tệp tài liệu định dạng PDF (.pdf).');
       return;
     }
-    const blobUrl = URL.createObjectURL(file);
-    setPdfUrl(blobUrl);
-    setUploadedPdfName(file.name);
     setErrorMsg(null);
-    setStatusMsg(
-      `Đã nạp tệp PDF từ máy: "${file.name}" (${(file.size / (1024 * 1024)).toFixed(1)} MB). Nhấn "Lưu thay đổi" để áp dụng.`
-    );
+    setPdfUploadProgress(0);
+    setStatusMsg(`Đang tải tệp PDF "${file.name}" lên máy chủ...`);
+    try {
+      const uploadedUrl = await uploadAssetToServer(file, 'pdf', (pct) => {
+        setPdfUploadProgress(pct);
+      });
+      setPdfUrl(uploadedUrl);
+      setUploadedPdfName(file.name);
+      setStatusMsg(
+        `Đã tải tệp PDF "${file.name}" (${(file.size / (1024 * 1024)).toFixed(1)} MB) lên máy chủ. Nhấn "Lưu thay đổi" để áp dụng.`
+      );
+    } catch (err) {
+      setStatusMsg(null);
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể tải tệp PDF lên máy chủ.'
+      );
+      if (!getStoredAdminToken()) setIsAuthenticated(false);
+    } finally {
+      setPdfUploadProgress(null);
+    }
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -274,7 +290,11 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
         setIsAddingNew(false);
         setSelectedBookId(newId);
         setStatusMsg(`Đã thêm cuốn "${cleanTitle}" lên kệ sách 3D.`);
-        showSuccessToast(`✅ Thêm thành công! Cuốn "${cleanTitle}" đã xuất hiện trên kệ sách 3D.`);
+        showSuccessToast(`✅ Thêm thành công! Cuốn "${cleanTitle}" đã được lưu lên máy chủ.`);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Không thể thêm cuốn kỷ yếu lên máy chủ.'
+        );
       } finally {
         setBusy(false);
       }
@@ -290,8 +310,12 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
         hasDesignedCover: coverChanged ? true : selectedBook.hasDesignedCover,
         pdfUrl: cleanPdfUrl || undefined,
       });
-      setStatusMsg('Đã lưu thay đổi và cập nhật trực tiếp lên kệ sách 3D.');
-      showSuccessToast('✅ Lưu thành công! Thay đổi đã được cập nhật lên kệ sách 3D.');
+      setStatusMsg('Đã lưu thay đổi lên máy chủ và cập nhật trực tiếp lên kệ sách 3D.');
+      showSuccessToast('✅ Lưu thành công! Thay đổi đã được lưu lên máy chủ cho mọi người.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể lưu thay đổi lên máy chủ.'
+      );
     } finally {
       setBusy(false);
     }
@@ -299,10 +323,15 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
 
   const handleResetBook = async () => {
     setBusy(true);
+    setErrorMsg(null);
     try {
       await onResetBookOverride(selectedBook.id);
       setStatusMsg('Đã khôi phục cuốn kỷ yếu về dữ liệu gốc.');
       showSuccessToast('✅ Đã khôi phục cuốn kỷ yếu về dữ liệu gốc.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể khôi phục dữ liệu trên máy chủ.'
+      );
     } finally {
       setBusy(false);
     }
@@ -311,6 +340,7 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
   const handleDeleteCustom = async () => {
     if (!selectedBook.isCustom) return;
     setBusy(true);
+    setErrorMsg(null);
     try {
       const deletedTitle = selectedBook.title;
       await onDeleteCustomBook(selectedBook.id);
@@ -320,6 +350,10 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
       }
       setStatusMsg(`Đã xóa cuốn "${deletedTitle}" khỏi kệ sách.`);
       showSuccessToast(`✅ Đã xóa cuốn "${deletedTitle}" khỏi kệ sách.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Không thể xóa cuốn kỷ yếu trên máy chủ.'
+      );
     } finally {
       setBusy(false);
     }
@@ -436,9 +470,10 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 bg-[#6E1416] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                disabled={loginBusy}
+                className="px-5 py-2.5 bg-[#6E1416] hover:bg-[#EA580C] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                Đăng nhập
+                {loginBusy ? 'Đang xác thực...' : 'Đăng nhập'}
               </button>
             </div>
           </form>
@@ -609,11 +644,12 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
                   />
                   <button
                     type="button"
+                    disabled={coverUploading}
                     onClick={() => coverInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#8B1A1A]/20 bg-white hover:border-[#EA580C] text-xs font-semibold text-[#6E1416] rounded-lg transition-colors cursor-pointer shadow-sm"
+                    className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#8B1A1A]/20 bg-white hover:border-[#EA580C] disabled:opacity-60 text-xs font-semibold text-[#6E1416] rounded-lg transition-colors cursor-pointer shadow-sm"
                   >
                     <Upload className="w-3.5 h-3.5 text-[#D96B08]" />
-                    <span>Chọn ảnh từ máy</span>
+                    <span>{coverUploading ? 'Đang tải ảnh lên...' : 'Chọn ảnh từ máy'}</span>
                   </button>
                 </div>
 
@@ -711,11 +747,16 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
               />
               <button
                 type="button"
+                disabled={pdfUploadProgress !== null}
                 onClick={() => pdfInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#8B1A1A]/20 bg-white hover:border-[#EA580C] text-xs font-semibold text-[#6E1416] rounded-lg transition-colors cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#8B1A1A]/20 bg-white hover:border-[#EA580C] disabled:opacity-60 text-xs font-semibold text-[#6E1416] rounded-lg transition-colors cursor-pointer shadow-sm"
               >
                 <Upload className="w-3.5 h-3.5 text-[#D96B08]" />
-                <span>Chọn file PDF từ máy tính</span>
+                <span>
+                  {pdfUploadProgress !== null
+                    ? `Đang tải lên máy chủ (${pdfUploadProgress}%)...`
+                    : 'Chọn file PDF từ máy tính'}
+                </span>
               </button>
 
               {uploadedPdfName && (
@@ -824,8 +865,8 @@ export const ArchiveEditorModal: React.FC<ArchiveEditorModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={busy}
-                className="px-5 py-2.5 bg-[#9E1B1E] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                disabled={busy || coverUploading || pdfUploadProgress !== null}
+                className="px-5 py-2.5 bg-[#9E1B1E] hover:bg-[#EA580C] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
               >
                 {busy
                   ? 'Đang lưu...'
